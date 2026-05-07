@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Attendance System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        /* ... existing styles preserved ... */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        h1 { text-align: center; color: white; margin-bottom: 30px; font-size: 2rem; }
+        .mode-switch { display: flex; gap: 10px; justify-content: center; margin-bottom: 30px; }
+        .btn { padding: 12px 24px; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; transition: all 0.3s; font-weight: 600; }
+        .btn-primary { background: white; color: #667eea; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .btn-secondary { background: rgba(255,255,255,0.2); color: white; }
+        .btn-secondary:hover { background: rgba(255,255,255,0.3); }
+        .card { background: white; border-radius: 16px; padding: 30px; margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .card h2 { color: #333; margin-bottom: 20px; font-size: 1.5rem; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #555; font-weight: 500; }
+        input, select { width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 16px; transition: border-color 0.3s; }
+        input:focus, select:focus { outline: none; border-color: #667eea; }
+        #qrcode { text-align: center; margin: 20px 0; }
+        #qrcode img { margin: 0 auto; display: block; }
+        .hidden { display: none !important; }
+        #reader { width: 100%; border-radius: 8px; overflow: hidden; }
+        .attendance-list { max-height: 400px; overflow-y: auto; }
+        .attendee { display: flex; justify-content: space-between; align-items: center; padding: 15px; border-bottom: 1px solid #eee; animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .attendee-info h3 { color: #333; font-size: 1.1rem; }
+        .attendee-info p { color: #888; font-size: 0.9rem; }
+        .badge { padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; }
+        .badge-success { background: #d4edda; color: #155724; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 12px; text-align: center; }
+        .stat-number { font-size: 2rem; font-weight: bold; }
+        .stat-label { font-size: 0.9rem; opacity: 0.9; }
+        .success-message { background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-top: 15px; text-align: center; animation: fadeIn 0.5s ease; }
+        .error-message { background: #f8d7da; color: #721c24; padding: 15px; border-radius: 8px; margin-top: 15px; text-align: center; animation: fadeIn 0.5s ease; }
+        .location-status { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; margin-top: 10px; font-size: 0.9rem; font-weight: 500; }
+        .location-status.checking { background: #fff3cd; color: #856404; }
+        .location-status.ok { background: #d4edda; color: #155724; }
+        .location-status.fail { background: #f8d7da; color: #721c24; }
+        .teacher-location-badge { display: inline-flex; align-items: center; gap: 6px; background: #e8f5e9; color: #2e7d32; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-top: 8px; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .session-info { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .session-info p { margin: 5px 0; color: #666; }
+        .export-btn { background: #28a745; color: white; margin-top: 15px; }
+        .export-btn:hover { background: #218838; }
+        @media (max-width: 600px) { h1 { font-size: 1.5rem; } .card { padding: 20px; } .btn { padding: 10px 18px; font-size: 14px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📋 QR Attendance System</h1>
+        
+        <div class="mode-switch">
+            <button class="btn btn-primary" onclick="switchMode('teacher')" id="teacherBtn">Teacher</button>
+            <button class="btn btn-secondary" onclick="switchMode('student')" id="studentBtn">Student</button>
+        </div>
+
+        <div id="teacherView">
+            <div class="card">
+                <h2>Create Session</h2>
+                <div class="form-group">
+                    <label for="sessionName">Session Name</label>
+                    <input type="text" id="sessionName" placeholder="e.g., Math 101 - Week 3">
+                </div>
+                <div class="form-group">
+                    <label for="sessionDate">Date</label>
+                    <input type="date" id="sessionDate">
+                </div>
+                <button class="btn btn-primary" onclick="generateSession()" style="width: 100%;">Generate QR Code</button>
+            </div>
+
+            <div id="qrSection" class="card hidden">
+                <h2>Session QR Code</h2>
+                <div class="session-info" id="sessionInfo"></div>
+                <div id="qrcode"></div>
+                <div id="teacherLocationBadge" class="hidden" style="text-align:center; margin-top: 8px;">
+                    <span class="teacher-location-badge">📍 Geofence active — 200m radius locked</span>
+                </div>
+                <p style="text-align: center; color: #666; margin-top: 10px;">Students can scan this code to mark attendance</p>
+            </div>
+
+            <div id="attendanceSection" class="card hidden">
+                <h2>Live Attendance</h2>
+                <div class="stats">
+                    <div class="stat-card"><div class="stat-number" id="totalCount">0</div><div class="stat-label">Present</div></div>
+                    <div class="stat-card"><div class="stat-number" id="timeDisplay">--:--</div><div class="stat-label">Current Time</div></div>
+                </div>
+                <div class="attendance-list" id="attendanceList"></div>
+                <button class="btn export-btn" onclick="exportCSV()" style="width: 100%;">Export to CSV</button>
+            </div>
+        </div>
+
+        <div id="studentView" class="hidden">
+            <div class="card">
+                <h2>Mark Attendance</h2>
+                <div id="scannerSection">
+                    <div id="reader"></div>
+                    <p style="text-align: center; color: #666; margin-top: 15px;">Point your camera at the QR code</p>
+                    <p style="text-align: center; color: #888; font-size: 0.9rem; margin-top: 5px;">
+                        📍 You must be within <strong>200 meters</strong> of the session to attend
+                    </p>
+                </div>
+                
+                <div id="manualSection" style="margin-top: 20px;">
+                    <p style="text-align: center; color: #888; margin-bottom: 15px;">- or enter manually -</p>
+                    <p style="text-align: center; color: #888; font-size: 0.9rem; margin-bottom: 10px;">
+                        📍 You must be within <strong>200 meters</strong> of the session to attend
+                    </p>
+                    <div class="form-group">
+                        <label for="studentName">Your Name</label>
+                        <input type="text" id="studentName" placeholder="Enter your full name">
+                    </div>
+                    <div class="form-group">
+                        <label for="studentId">Student ID</label>
+                        <input type="text" id="studentId" placeholder="Enter your ID">
+                    </div>
+                    <div class="form-group">
+                        <label for="sessionCode">Session Code</label>
+                        <input type="text" id="sessionCode" placeholder="Enter session code from QR">
+                    </div>
+                    <button class="btn btn-primary" onclick="submitManual()" style="width: 100%;">Submit Attendance</button>
+                </div>
+
+                <div id="locationStatus" class="location-status hidden"></div>
+                <div id="successMessage" class="success-message hidden">✅ Attendance recorded successfully!</div>
+                <div id="errorMessage" class="error-message hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSession = null;
+        let attendance = [];
+        let scanner = null;
+
+        // ── Geofence config updated to 200 meters ─────────────────────
+        const GEOFENCE_RADIUS_M = 200; 
+
+        function haversineDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371000; 
+            const toRad = d => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                      Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function showLocationStatus(type, text) {
+            const el = document.getElementById('locationStatus');
+            el.className = `location-status ${type}`;
+            el.textContent = text;
+            el.classList.remove('hidden');
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('errorMessage');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 5000);
+        }
+
+        document.getElementById('sessionDate').valueAsDate = new Date();
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('timeDisplay').textContent = 
+                now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function switchMode(mode) {
+            const teacherView = document.getElementById('teacherView');
+            const studentView = document.getElementById('studentView');
+            const teacherBtn = document.getElementById('teacherBtn');
+            const studentBtn = document.getElementById('studentBtn');
+            if (mode === 'teacher') {
+                teacherView.classList.remove('hidden');
+                studentView.classList.add('hidden');
+                teacherBtn.className = 'btn btn-primary';
+                studentBtn.className = 'btn btn-secondary';
+                stopScanner();
+            } else {
+                teacherView.classList.add('hidden');
+                studentView.classList.remove('hidden');
+                teacherBtn.className = 'btn btn-secondary';
+                studentBtn.className = 'btn btn-primary';
+                startScanner();
+            }
+        }
+
+        function generateSession() {
+            const name = document.getElementById('sessionName').value.trim();
+            const date = document.getElementById('sessionDate').value;
+            if (!name || !date) { alert('Please fill in all fields'); return; }
+
+            const doGenerate = (teacherLat, teacherLon) => {
+                const sessionCode = 'ATT-' + Date.now().toString(36).toUpperCase();
+                currentSession = { code: sessionCode, name: name, date: date, created: new Date().toISOString(), teacherLat: teacherLat, teacherLon: teacherLon };
+                document.getElementById('sessionInfo').innerHTML = `<p><strong>Session:</strong> ${name}</p><p><strong>Date:</strong> ${date}</p><p><strong>Code:</strong> ${sessionCode}</p>`;
+                
+                const qrPayload = { code: sessionCode, name: name, url: window.location.href, teacherLat: teacherLat, teacherLon: teacherLon };
+                const qrDiv = document.getElementById('qrcode');
+                qrDiv.innerHTML = '';
+                new QRCode(qrDiv, { text: JSON.stringify(qrPayload), width: 256, height: 256, colorDark: '#667eea', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+
+                document.getElementById('qrSection').classList.remove('hidden');
+                document.getElementById('attendanceSection').classList.remove('hidden');
+                if (teacherLat !== null) document.getElementById('teacherLocationBadge').classList.remove('hidden');
+                attendance = [];
+                updateAttendanceList();
+            };
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    pos => doGenerate(pos.coords.latitude, pos.coords.longitude),
+                    () => { alert('⚠️ Location error. Geofencing disabled.'); doGenerate(null, null); },
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            } else { doGenerate(null, null); }
+        }
+
+        function startScanner() {
+            if (scanner) return;
+            scanner = new Html5Qrcode('reader');
+            scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 250 } }, onScanSuccess, onScanFailure)
+            .catch(err => { document.getElementById('reader').innerHTML = '<p style="color: red; text-align: center;">Camera access denied.</p>'; });
+        }
+
+        function stopScanner() { if (scanner) { scanner.stop().catch(() => {}); scanner = null; } }
+
+        function onScanSuccess(decodedText) {
+            try {
+                const data = JSON.parse(decodedText);
+                if (data.code && data.code.startsWith('ATT-')) {
+                    document.getElementById('sessionCode').value = data.code;
+                    const name = document.getElementById('studentName').value.trim();
+                    const id = document.getElementById('studentId').value.trim();
+                    if (name && id) verifyLocationAndSubmit(name, id, data.code, data.teacherLat ?? null, data.teacherLon ?? null);
+                    if (scanner) { scanner.pause(); setTimeout(() => scanner.resume(), 2000); }
+                }
+            } catch (e) {}
+        }
+
+        function onScanFailure(error) {}
+
+        function submitManual() {
+            const name = document.getElementById('studentName').value.trim();
+            const id = document.getElementById('studentId').value.trim();
+            const code = document.getElementById('sessionCode').value.trim();
+            if (!name || !id || !code) { alert('Please fill in all fields'); return; }
+            const teacherLat = currentSession && currentSession.code === code ? currentSession.teacherLat : null;
+            const teacherLon = currentSession && currentSession.code === code ? currentSession.teacherLon : null;
+            verifyLocationAndSubmit(name, id, code, teacherLat, teacherLon);
+        }
+
+        function verifyLocationAndSubmit(name, id, code, teacherLat, teacherLon) {
+            if (!navigator.geolocation) { showError('⚠️ Geolocation not supported.'); return; }
+            showLocationStatus('checking', '📡 Verifying your location…');
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const studentLat = position.coords.latitude;
+                    const studentLon = position.coords.longitude;
+                    if (teacherLat === null || teacherLon === null) {
+                        showLocationStatus('ok', '📍 Location recorded (no geofence set)');
+                        submitAttendance(name, id, code, studentLat, studentLon);
+                        return;
+                    }
+
+                    const dist = haversineDistance(teacherLat, teacherLon, studentLat, studentLon);
+
+                    // LOGIC UPDATED TO 200m
+                    if (dist <= GEOFENCE_RADIUS_M) {
+                        showLocationStatus('ok', `✅ Location verified — you are ${dist.toFixed(1)}m from the session`);
+                        submitAttendance(name, id, code, studentLat, studentLon);
+                    } else {
+                        showLocationStatus('fail', `❌ Too far away (${dist.toFixed(1)}m). Max 200m allowed.`);
+                        showError(`🚫 Attendance denied — you are ${dist.toFixed(1)}m away. You must be within 200 meters.`);
+                    }
+                },
+                (error) => {
+                    showLocationStatus('fail', '❌ Location access denied');
+                    showError('🚫 Location access required.');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function submitAttendance(name, id, code, latitude, longitude) {
+            const record = { name, id, code, timestamp: new Date().toISOString(), time: new Date().toLocaleTimeString(), latitude, longitude };
+            const existing = attendance.find(a => a.id === id && a.code === code);
+            if (existing) { alert('Already marked attendance!'); return; }
+            attendance.push(record);
+            if (currentSession && code === currentSession.code) updateAttendanceList();
+            showSuccess();
+            document.getElementById('studentName').value = '';
+            document.getElementById('studentId').value = '';
+        }
+
+        function showSuccess() { const msg = document.getElementById('successMessage'); msg.classList.remove('hidden'); setTimeout(() => msg.classList.add('hidden'), 3000); }
+
+        function updateAttendanceList() {
+            const list = document.getElementById('attendanceList');
+            const filtered = currentSession ? attendance.filter(a => a.code === currentSession.code) : attendance;
+            document.getElementById('totalCount').textContent = filtered.length;
+            if (filtered.length === 0) { list.innerHTML = '<p style="text-align: center; color: #888; padding: 20px;">No attendees yet</p>'; return; }
+            list.innerHTML = filtered.map(record => `
+                <div class="attendee">
+                    <div class="attendee-info">
+                        <h3>${record.name}</h3>
+                        <p>ID: ${record.id} • ${record.time}</p>
+                    </div>
+                    <span class="badge badge-success">Present</span>
+                </div>`).join('');
+        }
+
+        function exportCSV() {
+            if (attendance.length === 0) return;
+            const headers = ['Name', 'Student ID', 'Session Code', 'Time', 'Latitude', 'Longitude'];
+            const rows = attendance.map(a => [a.name, a.id, a.code, a.time, a.latitude || '', a.longitude || '']);
+            const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `attendance.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+    </script>
+</body>
+</html>
